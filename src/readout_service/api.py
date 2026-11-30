@@ -1,12 +1,19 @@
 import logging
-from fastapi import FastAPI
+
+import anthropic
+from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, model_validator
+
 from readout_service.stats import ab_test
+from readout_service.summarize import build_prompt
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 app = FastAPI(title="readout-service")
+
+# One shared async client. It reads ANTHROPIC_API_KEY from the environment.
+claude = anthropic.AsyncAnthropic(timeout=30.0, max_retries=1)
 
 
 class ABTestRequest(BaseModel):
@@ -32,6 +39,10 @@ class ABTestResponse(BaseModel):
     p_value: float
 
 
+class SummaryResponse(BaseModel):
+    summary: str
+
+
 def run_ab_test(req: ABTestRequest):
     return ab_test(
         control=(req.control_conversions, req.control_visitors),
@@ -48,3 +59,24 @@ def health():
 def analyze(req: ABTestRequest):
     logger.info("analyze called: %s", req)
     return run_ab_test(req)
+
+
+@app.post("/summarize", response_model=SummaryResponse)
+async def summarize_endpoint(req: ABTestRequest):
+    logger.info("summarize called: %s", req)
+    result = run_ab_test(req)
+    try:
+        response = await claude.messages.create(
+            model="claude-haiku-5-5",
+            max_tokens=16000,
+            output_config={"effort": "low"},
+            messages=[{"role": "user", "content": build_prompt(result)}],
+        )
+    except anthropic.APIError as e:
+        logger.error("Claude call failed: %s", e)
+        raise HTTPException(status_code=502, detail="Could not get a summary from Claude. Try again later.")
+
+    if response.stop_reason == "refusal":
+        return {"summary": "Claude declined to write this readout."}
+    text = "".join(block.text for block in response.content if block.type == "text")
+    return {"summary": text}
