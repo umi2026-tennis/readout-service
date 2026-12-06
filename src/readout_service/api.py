@@ -4,6 +4,7 @@ import anthropic
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
+from readout_service.db import save_analyze_request
 from readout_service.stats import ab_test
 from readout_service.summarize import build_prompt
 
@@ -58,7 +59,9 @@ def health():
 @app.post("/analyze", response_model=ABTestResponse)
 def analyze(req: ABTestRequest):
     logger.info("analyze called: %s", req)
-    return run_ab_test(req)
+    result = run_ab_test(req)
+    save_analyze_request(req, result)
+    return result
 
 
 @app.post("/summarize", response_model=SummaryResponse)
