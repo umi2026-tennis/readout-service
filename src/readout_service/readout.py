@@ -78,11 +78,38 @@ def write_readout(rows):
     return response.parsed_output
 
 
+# ④ Check Claude's work with code (Week 7, W part 1)
+def expected_decision(rows):
+    """Apply the decision rules in code, so we can check Claude's decision."""
+    primary = [r for r in rows if r["role"] == "primary"]
+    guardrail_loss = any(r["role"] == "guardrail" and r["verdict"] == "loss" for r in rows)
+    if any(r["verdict"] == "loss" for r in primary):
+        return "stop"
+    if primary and all(r["verdict"] == "win" for r in primary) and not guardrail_loss:
+        return "ship"
+    return "iterate"
+
+
+def check_report(report, rows):
+    """Return a list of problems with Claude's report (empty list = all good)."""
+    problems = []
+    noted = {note.metric for note in report.metric_notes}
+    for r in rows:
+        if r["metric"] not in noted:
+            problems.append(f"no note for metric {r['metric']}")
+    rule_decision = expected_decision(rows)
+    if report.decision != rule_decision:
+        problems.append(f"Claude said {report.decision}, the rules say {rule_decision}")
+    return problems
+
+
 def main():
     rows = analyze_csv(sys.argv[1])
     report = write_readout(rows)
     print(report.model_dump_json(indent=2))
+    print("problems:", check_report(report, rows))
 
 
 if __name__ == "__main__":
     main()
+    
