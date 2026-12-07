@@ -1,10 +1,11 @@
 import logging
 
 import anthropic
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from readout_service.db import save_analyze_request
+from readout_service.protect import check_api_key, limit_summaries
 from readout_service.stats import ab_test
 from readout_service.summarize import build_prompt
 
@@ -56,7 +57,7 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/analyze", response_model=ABTestResponse)
+@app.post("/analyze", response_model=ABTestResponse, dependencies=[Depends(check_api_key)])
 def analyze(req: ABTestRequest):
     logger.info("analyze called: %s", req)
     result = run_ab_test(req)
@@ -64,7 +65,13 @@ def analyze(req: ABTestRequest):
     return result
 
 
-@app.post("/summarize", response_model=SummaryResponse)
+
+
+@app.post(
+    "/summarize",
+    response_model=SummaryResponse,
+    dependencies=[Depends(check_api_key), Depends(limit_summaries)],
+)
 async def summarize_endpoint(req: ABTestRequest):
     logger.info("summarize called: %s", req)
     result = run_ab_test(req)
