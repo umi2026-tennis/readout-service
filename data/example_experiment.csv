@@ -1,0 +1,4 @@
+metric,role,good_direction,control_conversions,control_visitors,treatment_conversions,treatment_visitors
+checkout_conversion,primary,up,320,10000,395,10000
+add_to_cart,secondary,up,1450,10000,1490,10000
+unsubscribe,guardrail,down,52,10000,55,10000
